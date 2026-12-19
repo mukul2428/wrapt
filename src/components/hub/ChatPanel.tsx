@@ -19,14 +19,28 @@ const prompts = (santa: string) => ({
   giftee: ["Give me a hint! 👀", "Do I know you well? 🤔", `Thank you, ${santa}! 🙏`, "Is it big or small? 📦"],
 });
 
+/** Per-tab memory of each thread, so reopening the chat shows it instantly (never shared or stored on a server). */
+const threads = new Map<string, Msg[]>();
+
 export function ChatPanel({ code, as, otherLabel, otherEmoji, occasion }: { code: string; as: "santa" | "giftee"; otherLabel: string; otherEmoji: string; occasion: string }) {
   const theme = getTheme(occasion);
-  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const key = `${code}:${as}`;
+  const [msgs, setMsgsRaw] = useState<Msg[]>(() => threads.get(key) ?? []);
+  const setMsgs = useCallback(
+    (f: (m: Msg[]) => Msg[]) =>
+      setMsgsRaw((m) => {
+        const next = f(m);
+        threads.set(key, next);
+        return next;
+      }),
+    [key],
+  );
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [disguising, setDisguising] = useState(false);
   const [disguised, setDisguised] = useState<{ source: "ai" | "quick" } | null>(null);
-  const last = useRef("");
+  // Fetch only what's new since the last message we already have.
+  const last = useRef(threads.get(key)?.at(-1)?.createdAt ?? "");
   const scroller = useRef<HTMLDivElement>(null);
   const toast = useToast();
 
@@ -37,13 +51,14 @@ export function ChatPanel({ code, as, otherLabel, otherEmoji, occasion }: { code
         last.current = r.messages[r.messages.length - 1].createdAt;
         setMsgs((m) => {
           const ids = new Set(m.map((x) => x.id));
-          return [...m, ...r.messages.filter((x) => !ids.has(x.id))];
+          const added = r.messages.filter((x) => !ids.has(x.id));
+          return added.length ? [...m, ...added].sort((a, b) => a.createdAt.localeCompare(b.createdAt)) : m;
         });
       }
     } catch {
       /* transient */
     }
-  }, [code, as]);
+  }, [code, as, setMsgs]);
 
   useEffect(() => {
     poll();
@@ -60,8 +75,8 @@ export function ChatPanel({ code, as, otherLabel, otherEmoji, occasion }: { code
     setSending(true);
     try {
       const r = await api<{ message: Msg }>(`/api/events/${code}/chat`, { body: { as, body } });
-      last.current = r.message.createdAt;
-      setMsgs((m) => [...m, r.message]);
+      // Don't move `last` forward here: a message the other side sent a moment earlier must still arrive.
+      setMsgs((m) => (m.some((x) => x.id === r.message.id) ? m : [...m, r.message]));
       setText("");
       setDisguised(null);
     } catch (e) {

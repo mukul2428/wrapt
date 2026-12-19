@@ -21,16 +21,60 @@ export async function api<T>(url: string, init?: { method?: string; body?: unkno
   return data as T;
 }
 
-/** Fetch + optional polling. Keeps previous data while refreshing. */
-export function useApi<T>(url: string | null, pollMs?: number) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<HttpError | null>(null);
-  const [loading, setLoading] = useState(!!url);
-  const alive = useRef(true);
+/**
+ * Per-tab memory of the last answer for each API url. It lives only in this
+ * browser tab's JavaScript memory (never on a server or CDN), so one person's
+ * data can never be shown to someone else. Cleared on sign-in/out (full reload).
+ */
+const memo = new Map<string, unknown>();
+const inflight = new Map<string, Promise<unknown>>();
 
-  const load = useCallback((): Promise<void> => {
+/** Fetch once and remember it; concurrent callers share the same request. */
+function fetchMemo<T>(url: string, fresh = false): Promise<T> {
+  let p = fresh ? undefined : (inflight.get(url) as Promise<T> | undefined);
+  if (!p) {
+    p = api<T>(url)
+      .then((d) => {
+        memo.set(url, d);
+        return d;
+      })
+      .finally(() => inflight.delete(url));
+    inflight.set(url, p);
+  }
+  return p;
+}
+
+/** Warm the memory for a url (e.g. when a link is hovered) so the next page opens instantly. */
+export function prefetchApi(url: string) {
+  if (!inflight.has(url)) fetchMemo(url).catch(() => {});
+}
+
+/** Forget remembered answers, e.g. after an action that changes them. */
+export function forgetApi(prefix = "") {
+  for (const k of memo.keys()) if (k.startsWith(prefix)) memo.delete(k);
+}
+
+/**
+ * Fetch + optional polling, stale-while-revalidate: a page opened before shows
+ * its remembered data at once and refreshes it quietly in the background.
+ */
+export function useApi<T>(url: string | null, pollMs?: number) {
+  const [data, setData] = useState<T | null>(() => (url ? ((memo.get(url) as T | undefined) ?? null) : null));
+  const [error, setError] = useState<HttpError | null>(null);
+  const [loading, setLoading] = useState(!!url && !memo.has(url));
+  const alive = useRef(true);
+  const [prevUrl, setPrevUrl] = useState(url);
+  if (prevUrl !== url) {
+    // The url changed (e.g. signed-in user became known): show what we remember for it.
+    setPrevUrl(url);
+    setData(url ? ((memo.get(url) as T | undefined) ?? null) : null);
+    setLoading(!!url && !memo.has(url));
+  }
+
+  // `fresh` skips joining a request already in flight (used after the user changes something).
+  const load = useCallback((fresh = false): Promise<void> => {
     if (!url) return Promise.resolve();
-    return api<T>(url).then(
+    return fetchMemo<T>(url, fresh).then(
       (d) => {
         if (!alive.current) return;
         setData(d);
@@ -39,6 +83,7 @@ export function useApi<T>(url: string | null, pollMs?: number) {
       },
       (e: HttpError) => {
         if (!alive.current) return;
+        if (e.status === 401 || e.status === 403 || e.status === 404) memo.delete(url);
         setError(e);
         setLoading(false);
       },
@@ -47,7 +92,7 @@ export function useApi<T>(url: string | null, pollMs?: number) {
 
   useEffect(() => {
     alive.current = true;
-    const first = setTimeout(load, 0);
+    const first = setTimeout(() => load(), 0);
     const id = pollMs ? setInterval(() => document.visibilityState === "visible" && load(), pollMs) : undefined;
     return () => {
       alive.current = false;
@@ -56,7 +101,30 @@ export function useApi<T>(url: string | null, pollMs?: number) {
     };
   }, [load, pollMs]);
 
-  return { data, error, loading, reload: load, setData };
+  const set = useCallback(
+    (d: T | null | ((prev: T | null) => T | null)) =>
+      setData((prev) => {
+        const next = typeof d === "function" ? (d as (p: T | null) => T | null)(prev) : d;
+        if (url && next) memo.set(url, next);
+        return next;
+      }),
+    [url],
+  );
+
+  const reload = useCallback(() => load(true), [load]);
+  return { data, error, loading, reload, setData: set };
+}
+
+/** The API urls a page link will need, so they can be fetched before the click. */
+export function apiForHref(href: string): string[] {
+  const path = href.split(/[?#]/)[0];
+  if (path === "/dashboard") return ["/api/auth/me", "/api/my/events"];
+  const m = path.match(/^\/e\/([^/]+)(\/(admin|reveal))?$/);
+  if (!m) return [];
+  const base = `/api/events/${m[1]}`;
+  if (m[3] === "admin") return [base, `${base}/admin`];
+  if (m[3] === "reveal") return [base, `${base}/reveal`];
+  return [base, `${base}/me`];
 }
 
 // ---------- response shapes ----------

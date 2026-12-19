@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { api, useApi } from "@/lib/client";
-import { ButtonLink, cx } from "./ui";
+import Link from "next/link";
+import { ButtonLink, cx, warmProps } from "./ui";
 
 export interface SessionUser {
   id: string;
@@ -65,8 +66,8 @@ export function AccountNav({ next, className }: { next?: string; className?: str
               <div className="truncate font-semibold">{user.name}</div>
               <div className="truncate text-xs text-muted">{user.email}</div>
             </div>
-            <a href="/dashboard" className="block rounded-xl px-3 py-2 text-sm hover:bg-surface-strong">🗂️ My events</a>
-            <a href="/create" className="block rounded-xl px-3 py-2 text-sm hover:bg-surface-strong">✨ New event</a>
+            <Link href="/dashboard" {...warmProps("/dashboard")} onClick={() => setOpen(false)} className="block rounded-xl px-3 py-2 text-sm hover:bg-surface-strong">🗂️ My events</Link>
+            <Link href="/create" onClick={() => setOpen(false)} className="block rounded-xl px-3 py-2 text-sm hover:bg-surface-strong">✨ New event</Link>
             <button type="button" onClick={signOut} className="block w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-surface-strong">
               👋 Sign out
             </button>

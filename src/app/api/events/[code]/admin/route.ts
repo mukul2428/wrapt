@@ -9,11 +9,16 @@ import { OCCASIONS } from "@/lib/themes";
 export const GET = route(async (_req: NextRequest, ctx: RouteContext<"/api/events/[code]/admin">) => {
   const { code } = await ctx.params;
   const { event } = await requireAdmin(code);
-  const people = await repo.listParticipants(event.id);
+  const [people, activity, publicEvent, invites, exclusions] = await Promise.all([
+    repo.listParticipants(event.id),
+    repo.activityCounts(event.id),
+    repo.toPublicEvent(event),
+    repo.listInvites(event.id),
+    repo.listExclusions(event.id),
+  ]);
   const emails = new Set(people.map((p) => p.email));
-  const activity = await repo.activityCounts(event.id);
   return Response.json({
-    event: await repo.toPublicEvent(event),
+    event: publicEvent,
     owned: !!event.owner_id,
     adminLink: event.owner_id ? null : `/e/${event.code}/admin?k=${event.admin_token}`,
     avoidSameTeam: event.avoid_same_team === 1,
@@ -25,8 +30,8 @@ export const GET = route(async (_req: NextRequest, ctx: RouteContext<"/api/event
       giftStatus: p.gift_status,
       guessed: !!p.guess_id,
     })),
-    invites: (await repo.listInvites(event.id)).map((email) => ({ email, joined: emails.has(email) })),
-    exclusions: (await repo.listExclusions(event.id)).filter((x) => !x.oneWay),
+    invites: invites.map((email) => ({ email, joined: emails.has(email) })),
+    exclusions: exclusions.filter((x) => !x.oneWay),
     activity: {
       messages: activity.messages.reduce((s, m) => s + m.n, 0),
       hints: activity.hints.reduce((s, h) => s + h.n, 0),

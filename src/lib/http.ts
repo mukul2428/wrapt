@@ -66,12 +66,11 @@ export interface Ctx {
 }
 
 export async function loadCtx(code: string): Promise<Ctx> {
-  const event = await getEventByCode(code);
+  // Independent lookups run together: each one is a network round trip to the database.
+  const [event, user, jar] = await Promise.all([getEventByCode(code), currentUser(), cookies()]);
   if (!event) fail(404, "We couldn't find that event. Check the link?");
-  const jar = await cookies();
   const pt = jar.get(participantCookie(code))?.value;
   const at = jar.get(adminCookie(code))?.value;
-  const user = await currentUser();
   // Owned events: only the signed-in owner manages them. Events made before
   // accounts existed have no owner and still use the organizer-link cookie.
   const isAdmin = event!.owner_id ? user?.id === event!.owner_id : !!at && at === event!.admin_token;

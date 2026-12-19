@@ -17,17 +17,21 @@ export const GET = route(async (_req: NextRequest, ctx: RouteContext<"/api/event
   const { code } = await ctx.params;
   const { me, event } = await requireMe(code);
 
-  const giftee = me.giftee_id ? await getParticipant(me.giftee_id) : null;
-  const santa = event.status !== "open" ? await findSanta(event.id, me.id) : null;
-  const everyone = await listParticipants(event.id);
+  const [giftee, santa, everyone, sent] = await Promise.all([
+    me.giftee_id ? getParticipant(me.giftee_id) : null,
+    event.status !== "open" ? findSanta(event.id, me.id) : null,
+    listParticipants(event.id),
+    me.giftee_id ? listHints(event.id, me.id) : [],
+  ]);
+  const received = santa ? await listHints(event.id, santa.id) : [];
 
   return Response.json({
     giftee: giftee
       ? { ...toPublicPerson(giftee), wishlist: parseWishlist(giftee.wishlist), wishlistFilled: !!giftee.wishlist_at }
       : null,
     giftStatus: me.gift_status,
-    sentHints: me.giftee_id ? (await listHints(event.id, me.id)).map(({ id, body, created_at }) => ({ id, body, createdAt: created_at })) : [],
-    receivedHints: santa ? (await listHints(event.id, santa.id)).map(({ id, body, created_at }) => ({ id, body, createdAt: created_at })) : [],
+    sentHints: sent.map(({ id, body, created_at }) => ({ id, body, createdAt: created_at })),
+    receivedHints: received.map(({ id, body, created_at }) => ({ id, body, createdAt: created_at })),
     santaGiftStatus: santa?.gift_status ?? "none",
     guessId: me.guess_id,
     candidates: everyone.filter((p) => p.id !== me.id).map(toPublicPerson),

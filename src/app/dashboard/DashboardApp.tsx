@@ -7,7 +7,7 @@ import { useEffect } from "react";
 import { AccountNav, useSessionUser } from "@/components/AccountNav";
 import { Logo } from "@/components/Logo";
 import { ThemeShell } from "@/components/ThemeShell";
-import { ButtonLink, Card, Empty, Spinner, cx } from "@/components/ui";
+import { ButtonLink, Card, Empty, Spinner, cx, warmProps } from "@/components/ui";
 import { daysUntil, prettyDate, useApi } from "@/lib/client";
 import { getTheme, formatMoney } from "@/lib/themes";
 import { OccasionIcon } from "@/components/OccasionIcon";
@@ -78,6 +78,7 @@ export function DashboardApp() {
                 <motion.div key={e.code} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
                   <Link
                     href={`/e/${e.code}/admin`}
+                    {...warmProps(`/e/${e.code}/admin`)}
                     className="group block h-full overflow-hidden rounded-3xl ring-1 ring-white/10 transition hover:-translate-y-1 hover:ring-white/30"
                     style={{ background: `linear-gradient(140deg, ${t.colors.bg1}, ${t.colors.bg2})`, color: t.colors.ink }}
                   >

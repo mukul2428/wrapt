@@ -3,6 +3,7 @@
 import { motion, type HTMLMotionProps } from "motion/react";
 import Link from "next/link";
 import { forwardRef, type ComponentProps, type ReactNode } from "react";
+import { apiForHref, prefetchApi } from "@/lib/client";
 
 export const cx = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(" ");
 
@@ -52,11 +53,18 @@ export function ButtonLink({
   return (
     <Link
       href={href}
+      {...warmProps(href)}
       className={cx("inline-flex items-center justify-center gap-2 transition hover:-translate-y-px", sizes[size], VARIANTS[variant], className)}
     >
       {children}
     </Link>
   );
+}
+
+/** Start loading a page's data as soon as the pointer or finger lands on its link. */
+export function warmProps(href: string) {
+  const warm = () => apiForHref(href).forEach(prefetchApi);
+  return { onMouseEnter: warm, onTouchStart: warm, onFocus: warm };
 }
 
 export function Spinner() {

@@ -259,7 +259,7 @@ export async function ogImage(card: OgCard) {
                     border: `1.5px solid ${c.border}`,
                   }}
                 >
-                  <OccasionIcon occasion={o} size={40} />
+                  <OccasionIcon occasion={o} size={40} tint={c} />
                 </div>
               ))}
             </div>
@@ -310,7 +310,7 @@ export async function ogImage(card: OgCard) {
             boxShadow: `0 0 120px 10px ${c.primary}55`,
           }}
         >
-          <OccasionIcon occasion={theme.id} size={250} />
+          <OccasionIcon occasion={theme.id} size={250} tint={c} />
         </div>
       </div>
     </div>,

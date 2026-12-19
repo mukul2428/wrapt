@@ -4,7 +4,20 @@ import type { Occasion } from "@/lib/themes";
  * Hand-drawn icon for each occasion, used instead of emoji so every platform shows the
  * same artwork. `animated` adds a little life (flame flicker, twinkle) for hero spots.
  */
-export function OccasionIcon({ occasion, size = 24, animated = false, className = "" }: { occasion: Occasion | string; size?: number; animated?: boolean; className?: string }) {
+export function OccasionIcon({
+  occasion,
+  size = 24,
+  animated = false,
+  className = "",
+  tint,
+}: {
+  occasion: Occasion | string;
+  size?: number;
+  animated?: boolean;
+  className?: string;
+  /** Explicit colours where CSS variables aren't available (e.g. link-preview images). */
+  tint?: { primary: string; accent: string };
+}) {
   const a = (cls: string) => (animated ? cls : undefined);
   const common = { width: size, height: size, viewBox: "0 0 48 48", className: `inline-block shrink-0 overflow-visible ${className}`, "aria-hidden": true } as const;
   switch (occasion) {
@@ -107,8 +120,8 @@ export function OccasionIcon({ occasion, size = 24, animated = false, className 
     default:
       return (
         <svg {...common}>
-          <rect x="7" y="20" width="34" height="23" rx="4" fill="var(--t-primary, #a78bfa)" />
-          <rect x="5" y="14" width="38" height="9" rx="3" fill="var(--t-accent, #f472b6)" />
+          <rect x="7" y="20" width="34" height="23" rx="4" fill={tint?.primary ?? "var(--t-primary, #a78bfa)"} />
+          <rect x="5" y="14" width="38" height="9" rx="3" fill={tint?.accent ?? "var(--t-accent, #f472b6)"} />
           <rect x="21" y="14" width="6" height="29" fill="#ffffff" />
           <path d="M24 14 C18 4 9 7 13 12 C15 14.5 20 14.5 24 14Z M24 14 C30 4 39 7 35 12 C33 14.5 28 14.5 24 14Z" fill="#ffffff" className={a("fx-twinkle")} />
         </svg>

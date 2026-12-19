@@ -16,7 +16,7 @@ export default async function Image({ params }: { params: Promise<{ code: string
   const { code } = await params;
   const event = await getEventByCode(code).catch(() => null);
   if (!event) {
-    return ogImage({ theme: getTheme("anyday"), kicker: "Wrapt", title: "Secret gift exchanges your team will love", cta: "Open Wrapt" });
+    return ogImage({ theme: getTheme("anyday"), kicker: "Secret Santa · Diwali · Eid · Holi & more", title: "Secret gift exchanges your team will love", cta: "Open Wrapt" });
   }
   const theme = getTheme(event.occasion);
   const closed = event.status !== "open";

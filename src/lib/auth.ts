@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { cookies } from "next/headers";
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { db } from "./db";
+import { get, run } from "./db";
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
@@ -46,19 +46,13 @@ export async function verifyPassword(pw: string, stored: string): Promise<boolea
 
 // ---------- users ----------
 
-export function findUserByEmail(email: string): (User & { password_hash: string }) | null {
-  return (
-    (db().prepare("SELECT id, email, name, password_hash FROM users WHERE email = ?").get(email.toLowerCase()) as
-      | (User & { password_hash: string })
-      | undefined) ?? null
-  );
+export function findUserByEmail(email: string): Promise<(User & { password_hash: string }) | null> {
+  return get<User & { password_hash: string }>("SELECT id, email, name, password_hash FROM users WHERE email = ?", email.toLowerCase());
 }
 
 export async function createUser(input: z.infer<typeof SignupInput>): Promise<User> {
   const user: User = { id: nanoid(), email: input.email.toLowerCase(), name: input.name };
-  db()
-    .prepare("INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?,?,?,?,?)")
-    .run(user.id, user.email, user.name, await hashPassword(input.password), new Date().toISOString());
+  await run("INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?,?,?,?,?)", user.id, user.email, user.name, await hashPassword(input.password), new Date().toISOString());
   return user;
 }
 
@@ -69,7 +63,7 @@ const sha = (t: string) => createHash("sha256").update(t).digest("hex");
 export async function startSession(userId: string) {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000);
-  db().prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?,?,?)").run(sha(token), userId, expires.toISOString());
+  await run("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?,?,?)", sha(token), userId, expires.toISOString());
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -82,18 +76,17 @@ export async function startSession(userId: string) {
 export async function endSession() {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
-  if (token) db().prepare("DELETE FROM sessions WHERE token_hash = ?").run(sha(token));
+  if (token) await run("DELETE FROM sessions WHERE token_hash = ?", sha(token));
   jar.delete(SESSION_COOKIE);
 }
 
 export async function currentUser(): Promise<User | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const row = db()
-    .prepare(
-      `SELECT u.id, u.email, u.name, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
-    )
-    .get(sha(token)) as (User & { expires_at: string }) | undefined;
+  const row = await get<User & { expires_at: string }>(
+    `SELECT u.id, u.email, u.name, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
+    sha(token),
+  );
   if (!row || row.expires_at < new Date().toISOString()) return null;
   return { id: row.id, email: row.email, name: row.name };
 }

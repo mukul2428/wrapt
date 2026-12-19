@@ -1,12 +1,13 @@
 import "server-only";
-import { DatabaseSync } from "node:sqlite";
+import { createClient, type Client, type InArgs, type InStatement } from "@libsql/client";
 import fs from "node:fs";
 import path from "node:path";
 
+/**
+ * Storage is SQLite through libSQL: a local file in development, and a hosted Turso
+ * database in production (set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN).
+ */
 const SCHEMA = `
-PRAGMA journal_mode = WAL;
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE IF NOT EXISTS events (
   id TEXT PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,
@@ -97,40 +98,69 @@ CREATE TABLE IF NOT EXISTS hints (
 `;
 
 declare global {
-  var __wraptDb: DatabaseSync | undefined;
+  var __wraptDb: { client: Client; ready: Promise<void> } | undefined;
 }
 
-function open(): DatabaseSync {
-  const file = process.env.WRAPT_DB ?? path.join(process.cwd(), ".data", "wrapt.db");
-  if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
-  const db = new DatabaseSync(file);
-  db.exec(SCHEMA);
-  migrate(db);
-  return db;
+function connect() {
+  const remote = process.env.TURSO_DATABASE_URL;
+  let url = remote;
+  if (!url) {
+    const file = process.env.WRAPT_DB ?? path.join(process.cwd(), ".data", "wrapt.db");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    url = `file:${file}`;
+  }
+  const client = createClient({ url, authToken: process.env.TURSO_AUTH_TOKEN });
+  const ready = (async () => {
+    if (!remote) await client.execute("PRAGMA journal_mode = WAL");
+    await client.executeMultiple(SCHEMA);
+    await migrate(client);
+  })();
+  return { client, ready };
 }
 
 /** Additive column migrations for databases created by earlier versions. */
-function migrate(db: DatabaseSync) {
-  const cols = (db.prepare("PRAGMA table_info(events)").all() as Array<{ name: string }>).map((c) => c.name);
-  if (!cols.includes("owner_id")) db.exec("ALTER TABLE events ADD COLUMN owner_id TEXT");
-  db.exec("CREATE INDEX IF NOT EXISTS events_owner ON events (owner_id, created_at)");
+async function migrate(c: Client) {
+  const cols = (await c.execute("PRAGMA table_info(events)")).rows.map((r) => String(r.name));
+  if (!cols.includes("owner_id")) await c.execute("ALTER TABLE events ADD COLUMN owner_id TEXT");
+  await c.execute("CREATE INDEX IF NOT EXISTS events_owner ON events (owner_id, created_at)");
 }
 
-/** One connection per server process (survives dev hot reloads). */
-export function db(): DatabaseSync {
-  globalThis.__wraptDb ??= open();
-  return globalThis.__wraptDb;
-}
-
-export function tx<T>(fn: () => T): T {
-  const d = db();
-  d.exec("BEGIN");
+/** One client per server process (survives dev hot reloads); the schema is applied once. */
+async function client(): Promise<Client> {
+  globalThis.__wraptDb ??= connect();
   try {
-    const out = fn();
-    d.exec("COMMIT");
-    return out;
+    await globalThis.__wraptDb.ready;
   } catch (e) {
-    d.exec("ROLLBACK");
+    globalThis.__wraptDb = undefined; // retry the connection on the next request
     throw e;
   }
+  return globalThis.__wraptDb.client;
+}
+
+type Arg = string | number | null;
+
+/** Turns libSQL rows into plain objects keyed by column name. */
+function plain<T>(rs: { columns: string[]; rows: ArrayLike<unknown>[] }): T[] {
+  return rs.rows.map((r) => Object.fromEntries(rs.columns.map((c, i) => [c, r[i]])) as T);
+}
+
+export async function all<T>(sql: string, ...args: Arg[]): Promise<T[]> {
+  return plain<T>(await (await client()).execute({ sql, args: args as InArgs }));
+}
+
+export async function get<T>(sql: string, ...args: Arg[]): Promise<T | null> {
+  return (await all<T>(sql, ...args))[0] ?? null;
+}
+
+export async function run(sql: string, ...args: Arg[]): Promise<void> {
+  await (await client()).execute({ sql, args: args as InArgs });
+}
+
+/** Runs statements together in one write transaction: all succeed or none do. */
+export async function batch(stmts: Array<[string, ...Arg[]]>): Promise<void> {
+  if (!stmts.length) return;
+  await (await client()).batch(
+    stmts.map(([sql, ...args]) => ({ sql, args: args as InArgs }) satisfies InStatement),
+    "write",
+  );
 }

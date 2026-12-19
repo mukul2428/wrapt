@@ -17,7 +17,7 @@
 
 ## Quick start
 
-Requires **Node 24+** (it uses the built-in `node:sqlite`, so there is no database to install) and pnpm.
+Requires **Node 20+** and pnpm. Locally the data lives in a SQLite file (`.data/wrapt.db`), so there is no database to install.
 
 ```bash
 pnpm install
@@ -48,7 +48,7 @@ Copy `.env.example` to `.env.local` to configure the model (`WRAPT_MODEL`, defau
 
 ## How it's built
 
-Next.js 16 (App Router) · React 19 · TypeScript · Tailwind v4 with CSS-variable theme tokens · Motion · SQLite (`node:sqlite`) · Zod · Anthropic SDK (structured outputs).
+Next.js 16 (App Router) · React 19 · TypeScript · Tailwind v4 with CSS-variable theme tokens · Motion · SQLite via libSQL (local file in development, Turso in production) · Zod · Anthropic SDK (structured outputs).
 
 ```
 src/lib/matching.ts     constraint-aware draw (single loop → fallback matching → friendly errors)
@@ -64,6 +64,14 @@ src/app/e/[code]/…      participant hub, organizer dashboard, reveal show
 2. The giftee API never returns anything that identifies their Santa.
 3. A hint containing the Santa's own name is rejected.
 4. The AI detective only sees public profiles and hint text.
+
+## Deploy (free: Vercel + Turso)
+
+1. **Database:** create a free database at [turso.tech](https://turso.tech), then copy its URL (`libsql://…`) and create an auth token.
+2. **App:** import this repo at [vercel.com/new](https://vercel.com/new) (framework preset: Next.js) and add these environment variables:
+   - `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` from step 1
+   - optional: `ANTHROPIC_API_KEY` to turn on AI (without it, AI buttons use offline quick picks)
+3. Deploy. Tables are created automatically on the first request, and every push to `main` redeploys.
 
 ## Try the full flow locally
 

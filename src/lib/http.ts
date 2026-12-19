@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
 import type { z } from "zod";
 import { currentUser, type User } from "./auth";
 import { findParticipantByEmail, getEventByCode, getParticipantByToken } from "./repo";
@@ -36,6 +37,7 @@ export function route<A extends unknown[]>(fn: (...args: A) => Promise<Response>
     try {
       return await fn(...args);
     } catch (e) {
+      unstable_rethrow(e); // let Next.js handle its own control-flow signals (e.g. prerender bail-outs)
       if (e instanceof ApiError) return Response.json({ error: e.message }, { status: e.status });
       console.error(e);
       return Response.json({ error: "Something went wrong. Please try again." }, { status: 500 });
@@ -64,7 +66,7 @@ export interface Ctx {
 }
 
 export async function loadCtx(code: string): Promise<Ctx> {
-  const event = getEventByCode(code);
+  const event = await getEventByCode(code);
   if (!event) fail(404, "We couldn't find that event. Check the link?");
   const jar = await cookies();
   const pt = jar.get(participantCookie(code))?.value;
@@ -73,9 +75,9 @@ export async function loadCtx(code: string): Promise<Ctx> {
   // Owned events: only the signed-in owner manages them. Events made before
   // accounts existed have no owner and still use the organizer-link cookie.
   const isAdmin = event!.owner_id ? user?.id === event!.owner_id : !!at && at === event!.admin_token;
-  let me = pt ? getParticipantByToken(event!.id, pt) : null;
+  let me = pt ? await getParticipantByToken(event!.id, pt) : null;
   // An owner who joined their own event gets their participant view on any signed-in device.
-  if (!me && isAdmin && user) me = findParticipantByEmail(event!.id, user.email);
+  if (!me && isAdmin && user) me = await findParticipantByEmail(event!.id, user.email);
   return { event: event!, me, isAdmin, user };
 }
 

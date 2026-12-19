@@ -6,7 +6,7 @@
 | App | **Next.js 16 (App Router)** + React 19 + TypeScript | UI and API in one deployable |
 | Styling | Tailwind CSS v4 + CSS-variable theme tokens | Swap the theme at runtime with no rebuild |
 | Motion | `motion` (Framer Motion) + `<canvas>` particles + `canvas-confetti` | Springs, layout animations, cheap ambient effects |
-| Data | **SQLite via Node's built-in `node:sqlite`** | Zero native dependencies and zero setup; the repository layer can move to Postgres |
+| Data | **SQLite via libSQL (`@libsql/client`)** | A local file in development, hosted Turso in production (works on serverless hosts); same SQL everywhere |
 | Validation | Zod 4 | One schema for API bodies and AI structured outputs |
 | AI | **Claude (`claude-opus-5-5`) via `@anthropic-ai/sdk`**, structured outputs | Typed JSON from the model; offline fallback when no key is set |
 | Tests | Vitest | Matching engine and AI fallbacks |
@@ -23,7 +23,7 @@ src/
     api/…                    route handlers (below)
   components/                UI kit, ThemeShell, Particles, hub panels, admin panels
   lib/
-    db.ts                    SQLite connection + schema migration
+    db.ts                    libSQL client (file or Turso) + schema migration
     repo.ts                  all SQL lives here (data-access layer)
     matching.ts              constraint-aware Secret Santa draw (+ tests)
     themes.ts                occasion → tokens, role names, copy

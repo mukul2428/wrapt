@@ -7,7 +7,7 @@ import { CreateEventInput } from "@/lib/types";
 export const POST = route(async (req: Request) => {
   const user = (await currentUser()) ?? fail(401, "Sign in as an organizer to create an event.");
   const input = await body(req, CreateEventInput);
-  const { event, organizer } = createEvent(input, user.id);
+  const { event, organizer } = await createEvent(input, user.id);
   if (organizer) await setParticipantCookie(event.code, organizer.token);
-  return Response.json({ event: toPublicEvent(event) }, { status: 201 });
+  return Response.json({ event: await toPublicEvent(event) }, { status: 201 });
 });

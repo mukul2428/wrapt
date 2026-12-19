@@ -7,7 +7,7 @@ export const GET = route(async (_req: NextRequest, ctx: RouteContext<"/api/event
   const { code } = await ctx.params;
   const { event, me, isAdmin, user } = await loadCtx(code);
   return Response.json({
-    event: toPublicEvent(event),
+    event: await toPublicEvent(event),
     isAdmin,
     user: user ? { name: user.name } : null,
     ai: aiEnabled(),

@@ -11,6 +11,6 @@ export const POST = route(async (req: NextRequest, ctx: RouteContext<"/api/event
   const { me } = await requireMe(code);
   if (!me.giftee_id) fail(409, "You don't have a giftee yet.");
   const { status } = await body(req, Input);
-  setGiftStatus(me.id, status);
+  await setGiftStatus(me.id, status);
   return Response.json({ ok: true });
 });

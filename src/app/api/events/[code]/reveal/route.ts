@@ -10,10 +10,10 @@ export const GET = route(async (_req: NextRequest, ctx: RouteContext<"/api/event
   if (!me && !isAdmin) fail(401, "Join this event first.");
   if (event.status !== "revealed") fail(409, "The big reveal hasn't started yet. Patience, it's worth the wait 🎁");
 
-  const people = listParticipants(event.id);
+  const people = await listParticipants(event.id);
   const pairs = new Map(people.filter((p) => p.giftee_id).map((p) => [p.id, p.giftee_id!]));
   const santaOf = new Map([...pairs].map(([s, g]) => [g, s]));
-  const act = activityCounts(event.id);
+  const act = await activityCounts(event.id);
 
   const correct = people.filter((p) => p.guess_id && santaOf.get(p.id) === p.guess_id);
   const hintsBy = new Map(act.hints.map((h) => [h.santaId, h.n]));

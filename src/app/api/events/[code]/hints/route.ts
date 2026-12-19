@@ -10,10 +10,10 @@ export const POST = route(async (req: NextRequest, ctx: RouteContext<"/api/event
   const { me, event } = await requireMe(code);
   if (event.status !== "drawn") fail(409, "Hints can only be dropped after the draw and before the reveal.");
   if (!me.giftee_id) fail(409, "You don't have a giftee yet.");
-  if (listHints(event.id, me.id).length >= 10) fail(429, "That's 10 hints. Keep a little mystery! 🤫");
+  if ((await listHints(event.id, me.id)).length >= 10) fail(429, "That's 10 hints. Keep a little mystery! 🤫");
   const input = await body(req, Input);
   const firstName = me.name.split(/\s+/)[0].toLowerCase();
   if (firstName.length > 1 && input.body.toLowerCase().includes(firstName)) fail(400, "Whoa, that hint contains your name! 🙈");
-  const h = addHint(event.id, me.id, input.body, input.ai);
+  const h = await addHint(event.id, me.id, input.body, input.ai);
   return Response.json({ hint: { id: h.id, body: h.body, createdAt: h.created_at } }, { status: 201 });
 });

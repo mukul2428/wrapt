@@ -9,11 +9,11 @@ import { OCCASIONS } from "@/lib/themes";
 export const GET = route(async (_req: NextRequest, ctx: RouteContext<"/api/events/[code]/admin">) => {
   const { code } = await ctx.params;
   const { event } = await requireAdmin(code);
-  const people = repo.listParticipants(event.id);
+  const people = await repo.listParticipants(event.id);
   const emails = new Set(people.map((p) => p.email));
-  const activity = repo.activityCounts(event.id);
+  const activity = await repo.activityCounts(event.id);
   return Response.json({
-    event: repo.toPublicEvent(event),
+    event: await repo.toPublicEvent(event),
     owned: !!event.owner_id,
     adminLink: event.owner_id ? null : `/e/${event.code}/admin?k=${event.admin_token}`,
     avoidSameTeam: event.avoid_same_team === 1,
@@ -25,8 +25,8 @@ export const GET = route(async (_req: NextRequest, ctx: RouteContext<"/api/event
       giftStatus: p.gift_status,
       guessed: !!p.guess_id,
     })),
-    invites: repo.listInvites(event.id).map((email) => ({ email, joined: emails.has(email) })),
-    exclusions: repo.listExclusions(event.id).filter((x) => !x.oneWay),
+    invites: (await repo.listInvites(event.id)).map((email) => ({ email, joined: emails.has(email) })),
+    exclusions: (await repo.listExclusions(event.id)).filter((x) => !x.oneWay),
     activity: {
       messages: activity.messages.reduce((s, m) => s + m.n, 0),
       hints: activity.hints.reduce((s, h) => s + h.n, 0),
@@ -62,11 +62,10 @@ export const POST = route(async (req: NextRequest, ctx: RouteContext<"/api/event
   switch (a.action) {
     case "draw": {
       if (event.status !== "open") fail(409, "Names are already drawn.");
-      const people = repo.listParticipants(event.id);
+      const people = await repo.listParticipants(event.id);
       const byEmail = new Map(people.map((p) => [p.email, p.id]));
-      const rules = repo.listExclusions(event.id);
-      const lastTime = repo
-        .parentPairsByEmail(event)
+      const rules = await repo.listExclusions(event.id);
+      const lastTime = (await repo.parentPairsByEmail(event))
         .map(([s, g]) => [byEmail.get(s), byEmail.get(g)])
         .filter((x): x is [string, string] => !!x[0] && !!x[1]);
       const opts = {
@@ -78,39 +77,39 @@ export const POST = route(async (req: NextRequest, ctx: RouteContext<"/api/event
       // Last event's pairs are a soft preference: drop them if they make the draw impossible.
       if (!result.ok && lastTime.length) result = drawNames(people.map((p) => ({ id: p.id, name: p.name, team: p.team })), { ...opts, oneWay: opts.oneWay.slice(0, opts.oneWay.length - lastTime.length) });
       if (!result.ok) fail(422, result.reason);
-      repo.saveAssignments(event.id, result.pairs);
+      await repo.saveAssignments(event.id, result.pairs);
       return Response.json({ ok: true, strategy: result.strategy, count: result.pairs.size });
     }
     case "reset":
       if (event.status === "revealed") fail(409, "The reveal already happened.");
-      repo.clearAssignments(event.id);
+      await repo.clearAssignments(event.id);
       return Response.json({ ok: true });
     case "reveal":
       if (event.status !== "drawn") fail(409, "Draw names before the reveal.");
-      repo.setEventStatus(event.id, "revealed");
+      await repo.setEventStatus(event.id, "revealed");
       return Response.json({ ok: true });
     case "invite":
-      repo.addInvites(event.id, a.emails);
+      await repo.addInvites(event.id, a.emails);
       return Response.json({ ok: true });
     case "uninvite":
-      repo.removeInvite(event.id, a.email);
+      await repo.removeInvite(event.id, a.email);
       return Response.json({ ok: true });
     case "exclude":
       if (a.a === a.b) fail(400, "Pick two different people.");
-      repo.addExclusion(event.id, a.a, a.b);
+      await repo.addExclusion(event.id, a.a, a.b);
       return Response.json({ ok: true });
     case "unexclude":
-      repo.removeExclusion(event.id, a.a, a.b);
+      await repo.removeExclusion(event.id, a.a, a.b);
       return Response.json({ ok: true });
     case "remove":
       if (event.status !== "open") fail(409, "Reset the draw before removing people.");
-      repo.removeParticipant(event.id, a.id);
+      await repo.removeParticipant(event.id, a.id);
       return Response.json({ ok: true });
     case "settings":
-      repo.updateEvent(event.id, a.settings);
+      await repo.updateEvent(event.id, a.settings);
       return Response.json({ ok: true });
     case "duplicate": {
-      const next = repo.duplicateEvent(event, a);
+      const next = await repo.duplicateEvent(event, a);
       if (!next.owner_id) await setAdminCookie(next.code, next.admin_token);
       return Response.json({ ok: true, code: next.code });
     }

@@ -21,8 +21,8 @@ export const PUT = route(async (req: NextRequest, ctx: RouteContext<"/api/events
   const { code } = await ctx.params;
   const { me, event } = await requireMe(code);
   const input = await body(req, Input);
-  saveWishlist(me.id, input.wishlist);
+  await saveWishlist(me.id, input.wishlist);
   // Team changes after the draw could invalidate rules, so lock team once drawn.
-  if (input.profile) updateProfile(me.id, event.status === "open" ? input.profile : { ...input.profile, team: undefined });
+  if (input.profile) await updateProfile(me.id, event.status === "open" ? input.profile : { ...input.profile, team: undefined });
   return Response.json({ ok: true });
 });

@@ -9,9 +9,9 @@ const Input = z.object({ t: z.string().max(64).optional(), k: z.string().max(64)
 export const POST = route(async (req: NextRequest, ctx: RouteContext<"/api/events/[code]/claim">) => {
   const { code } = await ctx.params;
   const { t, k } = await body(req, Input);
-  const event = getEventByCode(code) ?? fail(404, "Event not found.");
+  const event = await getEventByCode(code) ?? fail(404, "Event not found.");
   let claimed = false;
-  if (t && getParticipantByToken(event.id, t)) {
+  if (t && await getParticipantByToken(event.id, t)) {
     await setParticipantCookie(code, t);
     claimed = true;
   }

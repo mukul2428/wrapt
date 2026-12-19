@@ -7,7 +7,7 @@ export const POST = route(async (req: Request) => {
   const keys = [`e:${email}`, `ip:${ip}`];
   if (keys.some(tooManyAttempts)) fail(429, "Too many attempts. Try again in a few minutes.");
 
-  const user = findUserByEmail(email);
+  const user = await findUserByEmail(email);
   // Verify even when the user is missing, so response time doesn't reveal which emails exist.
   const ok = await verifyPassword(password, user?.password_hash ?? "scrypt$AAAAAAAAAAAAAAAAAAAAAA==$" + "A".repeat(86) + "==");
   if (!user || !ok) {

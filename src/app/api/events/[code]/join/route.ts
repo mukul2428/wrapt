@@ -11,10 +11,10 @@ export const POST = route(async (req: NextRequest, ctx: RouteContext<"/api/event
   if (new Date(event.join_deadline + "T23:59:59") < new Date()) fail(409, "The join deadline has passed.");
 
   const input = await body(req, JoinInput);
-  if (findParticipantByEmail(event.id, input.email))
+  if (await findParticipantByEmail(event.id, input.email))
     fail(409, "This email has already joined. Open your personal link from when you joined, or ask the organizer to remove you so you can rejoin.");
 
-  const p = insertParticipant(event.id, input);
+  const p = await insertParticipant(event.id, input);
   await setParticipantCookie(code, p.token);
   return Response.json({ ok: true, personalLink: `/e/${code}?t=${p.token}` }, { status: 201 });
 });

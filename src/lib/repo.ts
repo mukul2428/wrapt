@@ -1,6 +1,6 @@
 import "server-only";
 import { customAlphabet, nanoid } from "nanoid";
-import { db, tx } from "./db";
+import { all, batch, get, run } from "./db";
 import {
   EMPTY_WISHLIST,
   Wishlist,
@@ -18,12 +18,11 @@ const code = customAlphabet("abcdefghjkmnpqrstuvwxyz23456789", 7);
 const now = () => new Date().toISOString();
 
 type Row = Record<string, unknown>;
-const as = <T>(r: unknown) => r as T;
 
 // ---------- events ----------
 
-export function createEvent(input: CreateEventInput, ownerId: string | null, parentId: string | null = null) {
-  return tx(() => {
+export async function createEvent(input: CreateEventInput, ownerId: string | null, parentId: string | null = null) {
+  {
     const ev: EventRow = {
       id: nanoid(),
       code: code(),
@@ -45,21 +44,20 @@ export function createEvent(input: CreateEventInput, ownerId: string | null, par
       owner_id: ownerId,
       created_at: now(),
     };
-    db()
-      .prepare(
+    const stmts: Array<[string, ...(string | number | null)[]]> = [
+      [
         `INSERT INTO events (id, code, admin_token, name, occasion, budget, currency, exchange_date,
           join_deadline, mode, status, avoid_same_team, brand_name, brand_logo, brand_color, tagline,
           parent_event_id, owner_id, created_at)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      )
-      .run(
         ev.id, ev.code, ev.admin_token, ev.name, ev.occasion, ev.budget, ev.currency,
         ev.exchange_date, ev.join_deadline, ev.mode, ev.status, ev.avoid_same_team,
         ev.brand_name, ev.brand_logo, ev.brand_color, ev.tagline, ev.parent_event_id, ev.owner_id, ev.created_at,
-      );
+      ],
+    ];
     let organizer: ParticipantRow | null = null;
     if (input.organizer?.join) {
-      organizer = insertParticipant(ev.id, {
+      organizer = newParticipant(ev.id, {
         name: input.organizer.name,
         email: input.organizer.email,
         team: "",
@@ -67,13 +65,15 @@ export function createEvent(input: CreateEventInput, ownerId: string | null, par
         funFact: "",
         avatar: "🦉",
       });
+      stmts.push(insertParticipantSql(organizer));
     }
+    await batch(stmts);
     return { event: ev, organizer };
-  });
+  }
 }
 
-export function getEventByCode(c: string): EventRow | null {
-  return as<EventRow | undefined>(db().prepare("SELECT * FROM events WHERE code = ?").get(c)) ?? null;
+export function getEventByCode(c: string): Promise<EventRow | null> {
+  return get<EventRow>("SELECT * FROM events WHERE code = ?", c);
 }
 
 export interface OwnedEventSummary {
@@ -90,15 +90,14 @@ export interface OwnedEventSummary {
   wishlists: number;
 }
 
-export function listEventsByOwner(ownerId: string): OwnedEventSummary[] {
-  return as<Row[]>(
-    db()
-      .prepare(
-        `SELECT e.*, COUNT(p.id) AS participants, COUNT(p.wishlist_at) AS wishlists
-         FROM events e LEFT JOIN participants p ON p.event_id = e.id
-         WHERE e.owner_id = ? GROUP BY e.id ORDER BY e.created_at DESC`,
-      )
-      .all(ownerId),
+export async function listEventsByOwner(ownerId: string): Promise<OwnedEventSummary[]> {
+  return (
+    await all<Row>(
+      `SELECT e.*, COUNT(p.id) AS participants, COUNT(p.wishlist_at) AS wishlists
+       FROM events e LEFT JOIN participants p ON p.event_id = e.id
+       WHERE e.owner_id = ? GROUP BY e.id ORDER BY e.created_at DESC`,
+      ownerId,
+    )
   ).map((r) => ({
     code: String(r.code),
     name: String(r.name),
@@ -114,8 +113,8 @@ export function listEventsByOwner(ownerId: string): OwnedEventSummary[] {
   }));
 }
 
-export function getEventById(id: string): EventRow | null {
-  return as<EventRow | undefined>(db().prepare("SELECT * FROM events WHERE id = ?").get(id)) ?? null;
+export function getEventById(id: string): Promise<EventRow | null> {
+  return get<EventRow>("SELECT * FROM events WHERE id = ?", id);
 }
 
 export const EventSettings = z.object({
@@ -130,7 +129,7 @@ export const EventSettings = z.object({
   tagline: z.string().trim().max(160).optional(),
 });
 
-export function updateEvent(id: string, s: z.infer<typeof EventSettings>) {
+export async function updateEvent(id: string, s: z.infer<typeof EventSettings>) {
   const map: Record<string, [string, unknown]> = {
     name: ["name", s.name],
     budget: ["budget", s.budget],
@@ -144,20 +143,18 @@ export function updateEvent(id: string, s: z.infer<typeof EventSettings>) {
   };
   const sets = Object.values(map).filter(([, v]) => v !== undefined);
   if (!sets.length) return;
-  db()
-    .prepare(`UPDATE events SET ${sets.map(([c]) => `${c} = ?`).join(", ")} WHERE id = ?`)
-    .run(...(sets.map(([, v]) => v) as (string | number)[]), id);
+  await run(`UPDATE events SET ${sets.map(([c]) => `${c} = ?`).join(", ")} WHERE id = ?`, ...(sets.map(([, v]) => v) as (string | number)[]), id);
 }
 
 export function setEventStatus(id: string, status: EventRow["status"]) {
-  db().prepare("UPDATE events SET status = ? WHERE id = ?").run(status, id);
+  return run("UPDATE events SET status = ? WHERE id = ?", status, id);
 }
 
-export function countParticipants(eventId: string): number {
-  return Number(as<Row>(db().prepare("SELECT COUNT(*) n FROM participants WHERE event_id = ?").get(eventId)).n);
+export async function countParticipants(eventId: string): Promise<number> {
+  return Number((await get<Row>("SELECT COUNT(*) n FROM participants WHERE event_id = ?", eventId))?.n ?? 0);
 }
 
-export function toPublicEvent(e: EventRow): PublicEvent {
+export async function toPublicEvent(e: EventRow): Promise<PublicEvent> {
   return {
     code: e.code,
     name: e.name,
@@ -172,7 +169,7 @@ export function toPublicEvent(e: EventRow): PublicEvent {
     brandLogo: e.brand_logo,
     brandColor: e.brand_color,
     tagline: e.tagline,
-    participantCount: countParticipants(e.id),
+    participantCount: await countParticipants(e.id),
   };
 }
 
@@ -187,8 +184,8 @@ interface NewParticipant {
   avatar: string;
 }
 
-export function insertParticipant(eventId: string, p: NewParticipant): ParticipantRow {
-  const row: ParticipantRow = {
+function newParticipant(eventId: string, p: NewParticipant): ParticipantRow {
+  return {
     id: nanoid(),
     event_id: eventId,
     token: nanoid(24),
@@ -205,55 +202,51 @@ export function insertParticipant(eventId: string, p: NewParticipant): Participa
     joined_at: now(),
     wishlist_at: null,
   };
-  db()
-    .prepare(
-      `INSERT INTO participants (id, event_id, token, name, email, team, city, fun_fact, avatar, wishlist, gift_status, joined_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-    )
-    .run(row.id, row.event_id, row.token, row.name, row.email, row.team, row.city, row.fun_fact,
-      row.avatar, row.wishlist, row.gift_status, row.joined_at);
+}
+
+function insertParticipantSql(row: ParticipantRow): [string, ...(string | number | null)[]] {
+  return [
+    `INSERT INTO participants (id, event_id, token, name, email, team, city, fun_fact, avatar, wishlist, gift_status, joined_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+    row.id, row.event_id, row.token, row.name, row.email, row.team, row.city, row.fun_fact,
+    row.avatar, row.wishlist, row.gift_status, row.joined_at,
+  ];
+}
+
+export async function insertParticipant(eventId: string, p: NewParticipant): Promise<ParticipantRow> {
+  const row = newParticipant(eventId, p);
+  const [sql, ...args] = insertParticipantSql(row);
+  await run(sql, ...args);
   return row;
 }
 
-export function findParticipantByEmail(eventId: string, email: string): ParticipantRow | null {
-  return (
-    as<ParticipantRow | undefined>(
-      db().prepare("SELECT * FROM participants WHERE event_id = ? AND email = ?").get(eventId, email.toLowerCase()),
-    ) ?? null
-  );
+export function findParticipantByEmail(eventId: string, email: string): Promise<ParticipantRow | null> {
+  return get<ParticipantRow>("SELECT * FROM participants WHERE event_id = ? AND email = ?", eventId, email.toLowerCase());
 }
 
-export function getParticipantByToken(eventId: string, token: string): ParticipantRow | null {
-  return (
-    as<ParticipantRow | undefined>(
-      db().prepare("SELECT * FROM participants WHERE event_id = ? AND token = ?").get(eventId, token),
-    ) ?? null
-  );
+export function getParticipantByToken(eventId: string, token: string): Promise<ParticipantRow | null> {
+  return get<ParticipantRow>("SELECT * FROM participants WHERE event_id = ? AND token = ?", eventId, token);
 }
 
-export function getParticipant(id: string): ParticipantRow | null {
-  return as<ParticipantRow | undefined>(db().prepare("SELECT * FROM participants WHERE id = ?").get(id)) ?? null;
+export function getParticipant(id: string): Promise<ParticipantRow | null> {
+  return get<ParticipantRow>("SELECT * FROM participants WHERE id = ?", id);
 }
 
-export function listParticipants(eventId: string): ParticipantRow[] {
-  return as<ParticipantRow[]>(
-    db().prepare("SELECT * FROM participants WHERE event_id = ? ORDER BY joined_at").all(eventId),
-  );
+export function listParticipants(eventId: string): Promise<ParticipantRow[]> {
+  return all<ParticipantRow>("SELECT * FROM participants WHERE event_id = ? ORDER BY joined_at", eventId);
 }
 
 export function removeParticipant(eventId: string, id: string) {
-  tx(() => {
-    db().prepare("DELETE FROM participants WHERE event_id = ? AND id = ?").run(eventId, id);
-    db().prepare("DELETE FROM exclusions WHERE event_id = ? AND (a_id = ? OR b_id = ?)").run(eventId, id, id);
-  });
+  return batch([
+    ["DELETE FROM participants WHERE event_id = ? AND id = ?", eventId, id],
+    ["DELETE FROM exclusions WHERE event_id = ? AND (a_id = ? OR b_id = ?)", eventId, id, id],
+  ]);
 }
 
-export function updateProfile(id: string, p: Partial<NewParticipant>) {
-  const cur = getParticipant(id);
+export async function updateProfile(id: string, p: Partial<NewParticipant>) {
+  const cur = await getParticipant(id);
   if (!cur) return;
-  db()
-    .prepare("UPDATE participants SET name=?, team=?, city=?, fun_fact=?, avatar=? WHERE id=?")
-    .run(p.name ?? cur.name, p.team ?? cur.team, p.city ?? cur.city, p.funFact ?? cur.fun_fact, p.avatar ?? cur.avatar, id);
+  await run("UPDATE participants SET name=?, team=?, city=?, fun_fact=?, avatar=? WHERE id=?", p.name ?? cur.name, p.team ?? cur.team, p.city ?? cur.city, p.funFact ?? cur.fun_fact, p.avatar ?? cur.avatar, id);
 }
 
 export function parseWishlist(raw: string): WishlistT {
@@ -270,9 +263,7 @@ export function wishlistFilled(w: WishlistT): boolean {
 }
 
 export function saveWishlist(id: string, w: WishlistT) {
-  db()
-    .prepare("UPDATE participants SET wishlist = ?, wishlist_at = COALESCE(wishlist_at, ?) WHERE id = ?")
-    .run(JSON.stringify(w), wishlistFilled(w) ? now() : null, id);
+  return run("UPDATE participants SET wishlist = ?, wishlist_at = COALESCE(wishlist_at, ?) WHERE id = ?", JSON.stringify(w), wishlistFilled(w) ? now() : null, id);
 }
 
 export function toPublicPerson(p: ParticipantRow): PublicPerson {
@@ -280,37 +271,32 @@ export function toPublicPerson(p: ParticipantRow): PublicPerson {
 }
 
 export function saveAssignments(eventId: string, pairs: Map<string, string>) {
-  tx(() => {
-    const st = db().prepare("UPDATE participants SET giftee_id = ? WHERE id = ? AND event_id = ?");
-    for (const [s, g] of pairs) st.run(g, s, eventId);
-    db().prepare("UPDATE events SET status = 'drawn' WHERE id = ?").run(eventId);
-  });
+  return batch([
+    ...[...pairs].map(([s, g]): [string, ...string[]] => ["UPDATE participants SET giftee_id = ? WHERE id = ? AND event_id = ?", g, s, eventId]),
+    ["UPDATE events SET status = 'drawn' WHERE id = ?", eventId],
+  ]);
 }
 
 export function clearAssignments(eventId: string) {
-  tx(() => {
-    db().prepare("UPDATE participants SET giftee_id = NULL, guess_id = NULL, gift_status = 'none' WHERE event_id = ?").run(eventId);
-    db().prepare("DELETE FROM messages WHERE event_id = ?").run(eventId);
-    db().prepare("DELETE FROM hints WHERE event_id = ?").run(eventId);
-    db().prepare("UPDATE events SET status = 'open' WHERE id = ?").run(eventId);
-  });
+  return batch([
+    ["UPDATE participants SET giftee_id = NULL, guess_id = NULL, gift_status = 'none' WHERE event_id = ?", eventId],
+    ["DELETE FROM messages WHERE event_id = ?", eventId],
+    ["DELETE FROM hints WHERE event_id = ?", eventId],
+    ["UPDATE events SET status = 'open' WHERE id = ?", eventId],
+  ]);
 }
 
 /** The Santa of a participant (server-side only, never sent to the giftee before reveal). */
-export function findSanta(eventId: string, gifteeId: string): ParticipantRow | null {
-  return (
-    as<ParticipantRow | undefined>(
-      db().prepare("SELECT * FROM participants WHERE event_id = ? AND giftee_id = ?").get(eventId, gifteeId),
-    ) ?? null
-  );
+export function findSanta(eventId: string, gifteeId: string): Promise<ParticipantRow | null> {
+  return get<ParticipantRow>("SELECT * FROM participants WHERE event_id = ? AND giftee_id = ?", eventId, gifteeId);
 }
 
 export function setGuess(id: string, guessId: string | null) {
-  db().prepare("UPDATE participants SET guess_id = ? WHERE id = ?").run(guessId, id);
+  return run("UPDATE participants SET guess_id = ? WHERE id = ?", guessId, id);
 }
 
 export function setGiftStatus(id: string, s: GiftStatus) {
-  db().prepare("UPDATE participants SET gift_status = ? WHERE id = ?").run(s, id);
+  return run("UPDATE participants SET gift_status = ? WHERE id = ?", s, id);
 }
 
 // ---------- exclusions ----------
@@ -321,35 +307,34 @@ export interface Exclusion {
   oneWay: boolean;
 }
 
-export function listExclusions(eventId: string): Exclusion[] {
-  return as<Row[]>(db().prepare("SELECT a_id, b_id, one_way FROM exclusions WHERE event_id = ?").all(eventId)).map(
+export async function listExclusions(eventId: string): Promise<Exclusion[]> {
+  return (await all<Row>("SELECT a_id, b_id, one_way FROM exclusions WHERE event_id = ?", eventId)).map(
     (r) => ({ a: String(r.a_id), b: String(r.b_id), oneWay: Number(r.one_way) === 1 }),
   );
 }
 
 export function addExclusion(eventId: string, a: string, b: string, oneWay = false) {
-  db().prepare("INSERT OR IGNORE INTO exclusions (event_id, a_id, b_id, one_way) VALUES (?,?,?,?)").run(eventId, a, b, oneWay ? 1 : 0);
+  return run("INSERT OR IGNORE INTO exclusions (event_id, a_id, b_id, one_way) VALUES (?,?,?,?)", eventId, a, b, oneWay ? 1 : 0);
 }
 
 export function removeExclusion(eventId: string, a: string, b: string) {
-  db().prepare("DELETE FROM exclusions WHERE event_id = ? AND a_id = ? AND b_id = ?").run(eventId, a, b);
+  return run("DELETE FROM exclusions WHERE event_id = ? AND a_id = ? AND b_id = ?", eventId, a, b);
 }
 
 // ---------- invites ----------
 
 export function addInvites(eventId: string, emails: string[]) {
-  const st = db().prepare("INSERT OR IGNORE INTO invites (event_id, email, created_at) VALUES (?,?,?)");
-  tx(() => emails.forEach((e) => st.run(eventId, e.toLowerCase(), now())));
+  return batch(emails.map((e): [string, ...string[]] => ["INSERT OR IGNORE INTO invites (event_id, email, created_at) VALUES (?,?,?)", eventId, e.toLowerCase(), now()]));
 }
 
-export function listInvites(eventId: string): string[] {
-  return as<Row[]>(db().prepare("SELECT email FROM invites WHERE event_id = ? ORDER BY created_at").all(eventId)).map(
+export async function listInvites(eventId: string): Promise<string[]> {
+  return (await all<Row>("SELECT email FROM invites WHERE event_id = ? ORDER BY created_at", eventId)).map(
     (r) => String(r.email),
   );
 }
 
 export function removeInvite(eventId: string, email: string) {
-  db().prepare("DELETE FROM invites WHERE event_id = ? AND email = ?").run(eventId, email.toLowerCase());
+  return run("DELETE FROM invites WHERE event_id = ? AND email = ?", eventId, email.toLowerCase());
 }
 
 // ---------- chat & hints ----------
@@ -362,21 +347,16 @@ export interface MessageRow {
   created_at: string;
 }
 
-export function listMessages(eventId: string, santaId: string, since?: string): MessageRow[] {
-  return as<MessageRow[]>(
-    db()
-      .prepare(
-        "SELECT id, santa_id, from_role, body, created_at FROM messages WHERE event_id = ? AND santa_id = ? AND created_at > ? ORDER BY created_at",
-      )
-      .all(eventId, santaId, since ?? ""),
+export function listMessages(eventId: string, santaId: string, since?: string): Promise<MessageRow[]> {
+  return all<MessageRow>(
+    "SELECT id, santa_id, from_role, body, created_at FROM messages WHERE event_id = ? AND santa_id = ? AND created_at > ? ORDER BY created_at",
+    eventId, santaId, since ?? "",
   );
 }
 
-export function addMessage(eventId: string, santaId: string, fromRole: "santa" | "giftee", body: string): MessageRow {
+export async function addMessage(eventId: string, santaId: string, fromRole: "santa" | "giftee", body: string): Promise<MessageRow> {
   const m: MessageRow = { id: nanoid(), santa_id: santaId, from_role: fromRole, body, created_at: now() };
-  db()
-    .prepare("INSERT INTO messages (id, event_id, santa_id, from_role, body, created_at) VALUES (?,?,?,?,?,?)")
-    .run(m.id, eventId, santaId, fromRole, body, m.created_at);
+  await run("INSERT INTO messages (id, event_id, santa_id, from_role, body, created_at) VALUES (?,?,?,?,?,?)", m.id, eventId, santaId, fromRole, body, m.created_at);
   return m;
 }
 
@@ -387,31 +367,19 @@ export interface HintRow {
   created_at: string;
 }
 
-export function listHints(eventId: string, santaId: string): HintRow[] {
-  return as<HintRow[]>(
-    db()
-      .prepare("SELECT id, body, ai, created_at FROM hints WHERE event_id = ? AND santa_id = ? ORDER BY created_at")
-      .all(eventId, santaId),
-  );
+export function listHints(eventId: string, santaId: string): Promise<HintRow[]> {
+  return all<HintRow>("SELECT id, body, ai, created_at FROM hints WHERE event_id = ? AND santa_id = ? ORDER BY created_at", eventId, santaId);
 }
 
-export function addHint(eventId: string, santaId: string, body: string, ai: boolean): HintRow {
+export async function addHint(eventId: string, santaId: string, body: string, ai: boolean): Promise<HintRow> {
   const h: HintRow = { id: nanoid(), body, ai: ai ? 1 : 0, created_at: now() };
-  db()
-    .prepare("INSERT INTO hints (id, event_id, santa_id, body, ai, created_at) VALUES (?,?,?,?,?,?)")
-    .run(h.id, eventId, santaId, body, h.ai, h.created_at);
+  await run("INSERT INTO hints (id, event_id, santa_id, body, ai, created_at) VALUES (?,?,?,?,?,?)", h.id, eventId, santaId, body, h.ai, h.created_at);
   return h;
 }
 
-export function activityCounts(eventId: string) {
-  const msgs = as<Row[]>(
-    db()
-      .prepare("SELECT santa_id, from_role, COUNT(*) n FROM messages WHERE event_id = ? GROUP BY santa_id, from_role")
-      .all(eventId),
-  );
-  const hints = as<Row[]>(
-    db().prepare("SELECT santa_id, COUNT(*) n FROM hints WHERE event_id = ? GROUP BY santa_id").all(eventId),
-  );
+export async function activityCounts(eventId: string) {
+  const msgs = await all<Row>("SELECT santa_id, from_role, COUNT(*) n FROM messages WHERE event_id = ? GROUP BY santa_id, from_role", eventId);
+  const hints = await all<Row>("SELECT santa_id, COUNT(*) n FROM hints WHERE event_id = ? GROUP BY santa_id", eventId);
   return {
     messages: msgs.map((r) => ({ santaId: String(r.santa_id), role: String(r.from_role), n: Number(r.n) })),
     hints: hints.map((r) => ({ santaId: String(r.santa_id), n: Number(r.n) })),
@@ -421,9 +389,9 @@ export function activityCounts(eventId: string) {
 // ---------- reuse ----------
 
 /** Copy an event for the next occasion: same invitees, last pairs become one-way avoid rules. */
-export function duplicateEvent(src: EventRow, overrides: Partial<CreateEventInput>) {
-  const people = listParticipants(src.id);
-  const { event } = createEvent(
+export async function duplicateEvent(src: EventRow, overrides: Partial<CreateEventInput>) {
+  const people = await listParticipants(src.id);
+  const { event } = await createEvent(
     {
       occasion: (overrides.occasion ?? src.occasion) as CreateEventInput["occasion"],
       name: overrides.name ?? `${src.name} (next round)`,
@@ -441,14 +409,14 @@ export function duplicateEvent(src: EventRow, overrides: Partial<CreateEventInpu
     src.owner_id,
     src.id,
   );
-  addInvites(event.id, [...new Set([...people.map((p) => p.email), ...listInvites(src.id)])]);
+  await addInvites(event.id, [...new Set([...people.map((p) => p.email), ...(await listInvites(src.id))])]);
   return event;
 }
 
 /** Pairs from the parent event, by email, so they can be avoided once people rejoin. */
-export function parentPairsByEmail(ev: EventRow): Array<[string, string]> {
+export async function parentPairsByEmail(ev: EventRow): Promise<Array<[string, string]>> {
   if (!ev.parent_event_id) return [];
-  const prev = listParticipants(ev.parent_event_id);
+  const prev = await listParticipants(ev.parent_event_id);
   const byId = new Map(prev.map((p) => [p.id, p.email]));
   return prev
     .filter((p) => p.giftee_id && byId.has(p.giftee_id))

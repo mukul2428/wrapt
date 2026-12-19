@@ -13,9 +13,9 @@ export const POST = route(async (req: NextRequest, ctx: RouteContext<"/api/event
   const { guessId } = await body(req, Input);
   if (guessId) {
     if (guessId === me.id) fail(400, `You can't be your own ${getTheme(event.occasion).santa} 😄`);
-    const g = getParticipant(guessId);
+    const g = await getParticipant(guessId);
     if (!g || g.event_id !== event.id) fail(400, "That person isn't in this event.");
   }
-  setGuess(me.id, guessId);
+  await setGuess(me.id, guessId);
   return Response.json({ ok: true });
 });

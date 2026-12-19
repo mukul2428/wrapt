@@ -20,7 +20,7 @@ export const POST = route(async (req: NextRequest, ctx: RouteContext<"/api/event
 
   switch (input.task) {
     case "ideas": {
-      const giftee = (me.giftee_id && getParticipant(me.giftee_id)) || fail(409, "You don't have a giftee yet.");
+      const giftee = (me.giftee_id && await getParticipant(me.giftee_id)) || fail(409, "You don't have a giftee yet.");
       return Response.json(
         await ai.giftIdeas({
           occasion,
@@ -40,19 +40,19 @@ export const POST = route(async (req: NextRequest, ctx: RouteContext<"/api/event
           occasion,
           boldness: input.boldness,
           santa: { name: me.name, team: me.team, city: me.city, funFact: me.fun_fact, likes: w.likes },
-          previous: listHints(event.id, me.id).map((h) => h.body),
+          previous: (await listHints(event.id, me.id)).map((h) => h.body),
         }),
       );
     }
     case "detective": {
-      const santa = findSanta(event.id, me.id) ?? fail(409, "No Santa assigned yet.");
-      const hints = listHints(event.id, santa.id).map((h) => h.body);
+      const santa = await findSanta(event.id, me.id) ?? fail(409, "No Santa assigned yet.");
+      const hints = (await listHints(event.id, santa.id)).map((h) => h.body);
       // Only public profile fields; never anything that encodes the answer.
-      const candidates = listParticipants(event.id)
+      const candidates = (await listParticipants(event.id))
         .filter((p) => p.id !== me.id)
         .map((p) => ({ name: p.name, team: p.team, city: p.city, funFact: p.fun_fact }));
       const res = await ai.detective({ occasion, hints, candidates });
-      const byName = new Map(listParticipants(event.id).map((p) => [p.name, p.id]));
+      const byName = new Map((await listParticipants(event.id)).map((p) => [p.name, p.id]));
       return Response.json({
         ...res,
         data: { ...res.data, suspects: res.data.suspects.map((s) => ({ ...s, id: byName.get(s.name) ?? null })) },

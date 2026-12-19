@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0",
+    "@libsql/client": "^0.18.0",
     "canvas-confetti": "^1.9.4",
     "motion": "^15.0.3",
     "nanoid": "^6.0.2",

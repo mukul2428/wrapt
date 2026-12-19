@@ -140,7 +140,7 @@ function HeroCard({ occasion }: { occasion: Occasion }) {
       <motion.div
         animate={{ y: [0, 10, 0] }}
         transition={{ duration: 6, repeat: Infinity, ease: "easeInOut", delay: 1 }}
-        className="absolute -bottom-6 -right-4 z-20 rotate-[8deg] rounded-2xl bg-primary px-3 py-2 text-sm font-semibold text-primary-ink shadow-xl"
+        className="absolute -bottom-6 -right-1 z-20 rotate-[8deg] sm:-right-4 rounded-2xl bg-primary px-3 py-2 text-sm font-semibold text-primary-ink shadow-xl"
       >
         {d.chip}
       </motion.div>

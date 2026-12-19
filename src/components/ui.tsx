@@ -82,7 +82,7 @@ export function Field({ label, hint, children, className }: { label: string; hin
 }
 
 const inputCls =
-  "w-full rounded-2xl border border-line bg-surface px-4 py-3 outline-none transition focus:border-accent focus:bg-surface-strong";
+  "w-full rounded-2xl border border-line bg-surface px-4 py-3 outline-none transition focus:border-accent focus:bg-surface-strong focus:ring-4 focus:ring-[color-mix(in_srgb,var(--t-accent)_25%,transparent)]";
 
 export const Input = forwardRef<HTMLInputElement, ComponentProps<"input">>(function Input({ className, ...p }, ref) {
   return <input ref={ref} className={cx(inputCls, "h-12", className)} {...p} />;

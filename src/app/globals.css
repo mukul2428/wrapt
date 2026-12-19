@@ -105,9 +105,22 @@ body {
   }
 }
 
-:focus-visible {
-  outline: 3px solid var(--t-accent);
-  outline-offset: 2px;
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--t-accent);
+    outline-offset: 2px;
+  }
+  /* Fields show their own focus ring (see ui.tsx), which follows their rounded corners. */
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: none;
+  }
+  /* Grid items may shrink below their content, so long rows scroll inside instead of
+     pushing the whole column (and the page) wider than a phone screen. */
+  .grid > * {
+    min-width: 0;
+  }
 }
 
 input,

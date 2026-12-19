@@ -180,8 +180,8 @@ function Hub({ view, reloadEvent }: { view: EventView; reloadEvent: () => void }
 
       <Card strong className="relative overflow-hidden">
         <div className="ribbon absolute inset-0 opacity-30" />
-        <div className="relative flex flex-wrap items-center gap-6">
-          <div className="min-w-0 flex-1">
+        <div className="relative flex flex-wrap items-center gap-x-6 gap-y-5">
+          <div className="min-w-[min(100%,17rem)] flex-1">
             <p className="text-sm text-muted">Hi {me.name.split(" ")[0]} {me.avatar}</p>
             <h1 className="font-display text-3xl font-extrabold sm:text-4xl">{event.name}</h1>
             <p className="mt-1 text-muted">

@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 import type { z } from "zod";
 import { currentUser, type User } from "./auth";
+import { dbTiming } from "./db";
 import { findParticipantByEmail, getEventByCode, getParticipantByToken } from "./repo";
 import type { EventRow, ParticipantRow } from "./types";
 
@@ -34,6 +35,22 @@ export async function body<T extends z.ZodType>(req: Request, schema: T): Promis
 /** Wraps a route handler with uniform JSON error handling. */
 export function route<A extends unknown[]>(fn: (...args: A) => Promise<Response>) {
   return async (...args: A): Promise<Response> => {
+    const t = { n: 0, ms: 0 };
+    const start = performance.now();
+    const res = await dbTiming.run(t, () => handle(...args));
+    // Visible in the browser's Network tab: how long the server and the database took.
+    try {
+      res.headers.set(
+        "Server-Timing",
+        `db;dur=${t.ms.toFixed(1)};desc="${t.n} queries", app;dur=${(performance.now() - start).toFixed(1)}`,
+      );
+    } catch {
+      // immutable headers (e.g. redirects): skip timing
+    }
+    return res;
+  };
+
+  async function handle(...args: A): Promise<Response> {
     try {
       return await fn(...args);
     } catch (e) {
@@ -42,7 +59,7 @@ export function route<A extends unknown[]>(fn: (...args: A) => Promise<Response>
       console.error(e);
       return Response.json({ error: "Something went wrong. Please try again." }, { status: 500 });
     }
-  };
+  }
 }
 
 // ---------- identity cookies ----------

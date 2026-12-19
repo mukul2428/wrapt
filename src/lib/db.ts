@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient, type Client, type InArgs, type InStatement } from "@libsql/client";
+import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -139,13 +140,30 @@ async function client(): Promise<Client> {
 
 type Arg = string | number | null;
 
+/** Per-request database timing, reported in the Server-Timing response header. */
+export const dbTiming = new AsyncLocalStorage<{ n: number; ms: number }>();
+
+async function timed<T>(work: () => Promise<T>): Promise<T> {
+  const t = dbTiming.getStore();
+  const start = performance.now();
+  try {
+    return await work();
+  } finally {
+    if (t) {
+      t.n += 1;
+      t.ms += performance.now() - start;
+    }
+  }
+}
+
 /** Turns libSQL rows into plain objects keyed by column name. */
 function plain<T>(rs: { columns: string[]; rows: ArrayLike<unknown>[] }): T[] {
   return rs.rows.map((r) => Object.fromEntries(rs.columns.map((c, i) => [c, r[i]])) as T);
 }
 
 export async function all<T>(sql: string, ...args: Arg[]): Promise<T[]> {
-  return plain<T>(await (await client()).execute({ sql, args: args as InArgs }));
+  const c = await client();
+  return plain<T>(await timed(() => c.execute({ sql, args: args as InArgs })));
 }
 
 export async function get<T>(sql: string, ...args: Arg[]): Promise<T | null> {
@@ -153,14 +171,18 @@ export async function get<T>(sql: string, ...args: Arg[]): Promise<T | null> {
 }
 
 export async function run(sql: string, ...args: Arg[]): Promise<void> {
-  await (await client()).execute({ sql, args: args as InArgs });
+  const c = await client();
+  await timed(() => c.execute({ sql, args: args as InArgs }));
 }
 
 /** Runs statements together in one write transaction: all succeed or none do. */
 export async function batch(stmts: Array<[string, ...Arg[]]>): Promise<void> {
   if (!stmts.length) return;
-  await (await client()).batch(
-    stmts.map(([sql, ...args]) => ({ sql, args: args as InArgs }) satisfies InStatement),
-    "write",
+  const c = await client();
+  await timed(() =>
+    c.batch(
+      stmts.map(([sql, ...args]) => ({ sql, args: args as InArgs }) satisfies InStatement),
+      "write",
+    ),
   );
 }

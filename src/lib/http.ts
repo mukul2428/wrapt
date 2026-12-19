@@ -1,0 +1,92 @@
+import "server-only";
+import { cookies } from "next/headers";
+import type { z } from "zod";
+import { currentUser, type User } from "./auth";
+import { findParticipantByEmail, getEventByCode, getParticipantByToken } from "./repo";
+import type { EventRow, ParticipantRow } from "./types";
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+export function fail(status: number, message: string): never {
+  throw new ApiError(status, message);
+}
+
+export async function body<T extends z.ZodType>(req: Request, schema: T): Promise<z.infer<T>> {
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    fail(400, "Expected a JSON body.");
+  }
+  const r = schema.safeParse(raw);
+  if (!r.success) {
+    const issue = r.error.issues[0];
+    fail(400, `${issue.path.join(".") || "body"}: ${issue.message}`);
+  }
+  return (r as { data: z.infer<T> }).data;
+}
+
+/** Wraps a route handler with uniform JSON error handling. */
+export function route<A extends unknown[]>(fn: (...args: A) => Promise<Response>) {
+  return async (...args: A): Promise<Response> => {
+    try {
+      return await fn(...args);
+    } catch (e) {
+      if (e instanceof ApiError) return Response.json({ error: e.message }, { status: e.status });
+      console.error(e);
+      return Response.json({ error: "Something went wrong. Please try again." }, { status: 500 });
+    }
+  };
+}
+
+// ---------- identity cookies ----------
+
+const COOKIE = { httpOnly: true, sameSite: "lax" as const, path: "/", maxAge: 60 * 60 * 24 * 180 };
+export const participantCookie = (code: string) => `wp_${code}`;
+export const adminCookie = (code: string) => `wa_${code}`;
+
+export async function setParticipantCookie(code: string, token: string) {
+  (await cookies()).set(participantCookie(code), token, COOKIE);
+}
+export async function setAdminCookie(code: string, token: string) {
+  (await cookies()).set(adminCookie(code), token, COOKIE);
+}
+
+export interface Ctx {
+  event: EventRow;
+  me: ParticipantRow | null;
+  isAdmin: boolean;
+  user: User | null;
+}
+
+export async function loadCtx(code: string): Promise<Ctx> {
+  const event = getEventByCode(code);
+  if (!event) fail(404, "We couldn't find that event. Check the link?");
+  const jar = await cookies();
+  const pt = jar.get(participantCookie(code))?.value;
+  const at = jar.get(adminCookie(code))?.value;
+  const user = await currentUser();
+  // Owned events: only the signed-in owner manages them. Events made before
+  // accounts existed have no owner and still use the organizer-link cookie.
+  const isAdmin = event!.owner_id ? user?.id === event!.owner_id : !!at && at === event!.admin_token;
+  let me = pt ? getParticipantByToken(event!.id, pt) : null;
+  // An owner who joined their own event gets their participant view on any signed-in device.
+  if (!me && isAdmin && user) me = findParticipantByEmail(event!.id, user.email);
+  return { event: event!, me, isAdmin, user };
+}
+
+export async function requireMe(code: string) {
+  const ctx = await loadCtx(code);
+  if (!ctx.me) fail(401, "Join this event first.");
+  return ctx as Ctx & { me: ParticipantRow };
+}
+
+export async function requireAdmin(code: string) {
+  const ctx = await loadCtx(code);
+  if (!ctx.isAdmin) fail(403, "Only the organizer can do that.");
+  return ctx;
+}

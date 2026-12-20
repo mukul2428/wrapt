@@ -119,7 +119,7 @@ export function SceneSky({ occasion, level = "full" }: { occasion: Occasion | st
           <SantaFlight
             big={full}
             onTap={(x, y) => {
-              fx.goodies(x, y, GOODIES, 8);
+              fx.goodies(x, y, GOODIES, 5);
               fx.sparkles(x, y, PALETTE.gold, 30);
             }}
           />
@@ -140,10 +140,8 @@ export function SceneSky({ occasion, level = "full" }: { occasion: Occasion | st
           </Tap>
           {full && (
             <>
-              <Firework left="20%" top="18%" colors={DIWALI_FW[0]} delay={0.5} dur={4.6} />
-              <Firework left="70%" top="14%" colors={DIWALI_FW[1]} delay={2.1} dur={5} r={80} />
-              <Firework left="88%" top="34%" colors={DIWALI_FW[2]} delay={3.4} dur={4.4} r={56} />
-              <Firework left="42%" top="10%" colors={DIWALI_FW[1]} delay={1.4} dur={5.4} r={62} />
+              <Firework left="52%" top="12%" colors={DIWALI_FW[0]} delay={0.5} dur={4.6} />
+              <Firework left="78%" top="16%" colors={DIWALI_FW[1]} delay={2.8} dur={5.2} r={72} />
             </>
           )}
         </>
@@ -151,51 +149,31 @@ export function SceneSky({ occasion, level = "full" }: { occasion: Occasion | st
 
       {occasion === "holi" && (
         <>
-          <ColourPuff left="12%" top="24%" color={HOLI[0]} delay={0} size={240} />
+          <ColourPuff left="50%" top="10%" color={HOLI[0]} delay={0} size={200} />
           <ColourPuff left="86%" top="18%" color={HOLI[1]} delay={1.5} size={280} />
-          <ColourPuff left="60%" top="66%" color={HOLI[2]} delay={3} size={220} />
           {/* colour balls flying across and bursting where they land */}
-          <ColourThrow left="0%" top="85%" dx={360} dy={-420} h={180} color={HOLI[3]} delay={0.4} dur={5.2} />
+          <ColourThrow left="100%" top="96%" dx={-220} dy={-260} h={160} color={HOLI[3]} delay={0.4} dur={5.2} />
           <ColourThrow left="100%" top="80%" dx={-420} dy={-360} h={200} color={HOLI[4]} delay={2.2} dur={5.6} />
           {full && (
-            <>
-              <ColourThrow left="0%" top="55%" dx={520} dy={-260} h={160} color={HOLI[5]} delay={3.6} dur={5} size={260} />
-              <ColourThrow left="100%" top="40%" dx={-300} dy={-180} h={120} color={HOLI[0]} delay={1.1} dur={4.6} />
-              <ColourPuff left="46%" top="8%" color={HOLI[4]} delay={2.2} size={190} />
-              <div className="absolute -left-10 top-[38%] hidden sm:block">
-                <Splat color={HOLI[1]} w={130} delay={0.8} />
-              </div>
-              <div className="absolute -right-8 top-[58%] hidden sm:block">
-                <Splat color={HOLI[0]} w={150} delay={3.4} />
-              </div>
-              <div className="absolute right-[40%] top-[82%] hidden lg:block">
-                <Splat color={HOLI[2]} w={110} delay={5.2} />
-              </div>
-            </>
+            <div className="absolute -right-8 top-[58%] hidden sm:block">
+              <Splat color={HOLI[0]} w={140} delay={3.4} />
+            </div>
           )}
         </>
       )}
 
       {occasion === "newyear" && (
         <>
-          {full && <FallingStreamers count={18} />}
+          {full && <FallingStreamers count={8} />}
           <Tap sky label="Tap the disco ball" onTap={(x, y) => fx.sparkles(x, y, ["#ffffff", "#c4b5fd", "#7dd3fc", "#f5c451"], 50)} className="absolute left-[54%] top-0 hidden w-[70px] lg:block">
             <DiscoBall w={70} />
           </Tap>
           <Tap sky label="Fireworks!" onTap={celebrate} className="absolute right-[2%] top-16 hidden w-[130px] md:block">
             <NumberBalloons text={nextYear()} w={130} />
           </Tap>
-          <BigFirework left="16%" top="18%" colors={NY} delay={0.2} dur={4.4} r={full ? 120 : 80} />
+          <BigFirework left="52%" top="13%" colors={NY} delay={0.2} dur={4.4} r={full ? 100 : 70} />
           <BigFirework left="80%" top="42%" colors={["#f472b6", "#ffffff", "#f5c451"]} delay={1.7} dur={4.8} r={full ? 110 : 70} />
-          {full && (
-            <>
-              <BigFirework left="40%" top="9%" colors={["#60a5fa", "#ffffff", "#a78bfa"]} delay={3} dur={5} r={100} />
-              <BigFirework left="93%" top="72%" colors={NY} delay={2.5} dur={4.4} r={80} />
-              <BigFirework left="6%" top="62%" colors={["#34d399", "#f5c451", "#ffffff"]} delay={0.9} dur={5.2} r={90} />
-              <BigFirework left="62%" top="26%" colors={["#f5c451", "#ff6b6b", "#ffffff"]} delay={4.1} dur={5.6} r={90} />
-              <Firework left="28%" top="44%" colors={["#a78bfa", "#ffffff"]} delay={2.2} dur={3.8} r={60} />
-            </>
-          )}
+          {full && <BigFirework left="94%" top="62%" colors={["#60a5fa", "#ffffff", "#a78bfa"]} delay={3.2} dur={5} r={85} />}
         </>
       )}
 
@@ -234,7 +212,7 @@ export function SceneSky({ occasion, level = "full" }: { occasion: Occasion | st
             <CurlyRibbon color="#facc15" h={120} delay={0.3} />
             <CurlyRibbon color="#34d399" h={160} delay={1.1} />
           </div>
-          {(full ? [3, 9, 15, 24, 52, 70, 80, 88, 95] : [5, 92]).map((x, i) => (
+          {(full ? [4, 16, 70, 84, 95] : [5, 92]).map((x, i) => (
             <div key={x} className="fx-rise absolute top-[86%]" style={{ left: `${x}%`, ["--delay" as string]: `${(i * 1.7) % 12}s`, ["--dur" as string]: `${11 + (i % 4) * 2.5}s` }}>
               <Tap
                 sky

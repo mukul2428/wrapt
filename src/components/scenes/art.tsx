@@ -8,6 +8,13 @@ import type { CSSProperties, ReactNode } from "react";
 type V = CSSProperties & Record<`--${string}`, string | number>;
 const v = (o: Record<string, string | number>) => o as V;
 
+/**
+ * Background bursts (fireworks, colour puffs, splats) play this many times slower than
+ * their nominal timings, so they repeat less often and never compete with the text.
+ * Delays scale too, so bursts that are timed together stay in sync.
+ */
+export const CALM = 1.8;
+
 // ---------------------------------------------------------------- shared bits
 
 /** A flickering flame with a soft glow, centred on (x, y) = base of the flame. */
@@ -116,7 +123,7 @@ export function Firework({
   n?: number;
   trail?: boolean;
 }) {
-  const t = { "--dur": `${dur}s`, "--delay": `${delay}s` };
+  const t = { "--dur": `${dur * CALM}s`, "--delay": `${delay * CALM}s` };
   return (
     <div className="absolute" style={{ left, top }}>
       {trail && <span
@@ -493,7 +500,7 @@ export function ColourPuff({ left, top, color, size = 220, delay = 0, dur = 6 }:
     <div className="absolute" style={{ left, top, width: size, height: size, marginLeft: -size / 2, marginTop: -size / 2 }}>
       <span
         className="fx-puff absolute inset-0 block rounded-full"
-        style={v({ "--delay": `${delay}s`, "--dur": `${dur}s`, background: `radial-gradient(circle at 45% 45%, ${color}, ${color}88 35%, transparent 68%)` })}
+        style={v({ "--delay": `${delay * CALM}s`, "--dur": `${dur * CALM}s`, background: `radial-gradient(circle at 45% 45%, ${color}, ${color}88 35%, transparent 68%)` })}
       />
       <Firework left="50%" top="50%" colors={[color, "#ffffff"]} delay={delay - dur * 0.29} dur={dur} r={size * 0.55} n={14} />
     </div>

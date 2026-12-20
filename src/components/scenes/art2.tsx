@@ -3,7 +3,7 @@
  * cannons and a New Year city. Original artwork; animated with fx-* classes.
  */
 import type { CSSProperties } from "react";
-import { Balloon, Firework, Gift, SantaSleigh } from "./art";
+import { Balloon, CALM, Firework, Gift, SantaSleigh } from "./art";
 import { Tap, type TapHandler } from "./Tap";
 
 type V = CSSProperties & Record<`--${string}`, string | number>;
@@ -11,7 +11,7 @@ const v = (o: Record<string, string | number>) => o as V;
 
 // ---------------------------------------------------------------- Christmas
 
-const FLY_DUR = 18;
+const FLY_DUR = 24;
 /** Start the flight part-way through, so Santa is already arriving when the page opens. */
 const FLY_DELAY = -5;
 const GIFT_COLORS = [
@@ -22,7 +22,7 @@ const GIFT_COLORS = [
   ["#a855f7", "#ffffff"],
   ["#f472b6", "#fde68a"],
 ] as const;
-const DROPS = Array.from({ length: 12 }, (_, i) => ({ f: 0.16 + i * 0.058, color: GIFT_COLORS[i % 6][0], ribbon: GIFT_COLORS[i % 6][1] }));
+const DROPS = Array.from({ length: 4 }, (_, i) => ({ f: 0.22 + i * 0.15, color: GIFT_COLORS[i % 6][0], ribbon: GIFT_COLORS[i % 6][1] }));
 
 /** Where the sleigh's sack is at fraction f of its flight (matches the fx-fly keyframes). */
 function sackAt(f: number) {
@@ -167,7 +167,7 @@ export function ColourThrow({
   dur?: number;
   size?: number;
 }) {
-  const t = { "--dur": `${dur}s`, "--delay": `${delay}s` };
+  const t = { "--dur": `${dur * CALM}s`, "--delay": `${delay * CALM}s` };
   return (
     <div className="absolute" style={{ left, top }}>
       <div className="fx-throw-x absolute" style={v({ ...t, "--dx": `${dx}px` })}>
@@ -206,7 +206,7 @@ export function Splat({ color, w = 140, delay = 0, dur = 7 }: { color: string; w
   const pt = (a: number, r: number) => [60 + Math.cos((a * Math.PI) / 180) * r, 60 + Math.sin((a * Math.PI) / 180) * r];
   return (
     <svg viewBox="0 0 120 120" width={w} aria-hidden className="overflow-visible">
-      <g className="fx-splat" style={v({ "--delay": `${delay}s`, "--dur": `${dur}s` })} fill={color}>
+      <g className="fx-splat" style={v({ "--delay": `${delay * CALM}s`, "--dur": `${dur * CALM}s` })} fill={color}>
         <circle cx="60" cy="60" r="32" />
         {blobs.map(([a, r, s], i) => {
           const [x, y] = pt(a, r);
@@ -297,14 +297,14 @@ export function ConfettiCannon({ side, delay = 0 }: { side: "left" | "right"; de
   const dir = side === "left" ? 1 : -1;
   return (
     <div className="absolute bottom-0" style={{ [side]: "2%" }}>
-      {Array.from({ length: 30 }, (_, i) => {
+      {Array.from({ length: 16 }, (_, i) => {
         const x = dir * (60 + (i % 10) * 34);
         const y = -(260 + ((i * 37) % 260));
         return (
           <span
             key={i}
             className="fx-fountain absolute block"
-            style={v({ "--x": `${x}px`, "--y": `${y}px`, "--dur": "2.8s", "--delay": `${delay + (i % 6) * 0.05}s` })}
+            style={v({ "--x": `${x}px`, "--y": `${y}px`, "--dur": `${2.8 * CALM * 1.6}s`, "--delay": `${(delay + (i % 6) * 0.05) * CALM}s` })}
           >
             <span
               className="fx-tumble block"
@@ -398,7 +398,7 @@ export function FallingStreamers({ count = 16 }: { count?: number }) {
         <span
           key={i}
           className="fx-fall absolute top-0 block"
-          style={v({ left: `${(i * 61) % 100}%`, "--dur": `${7 + (i % 5) * 1.6}s`, "--delay": `${-(i * 1.3) % 9}s` })}
+          style={v({ left: `${(i * 61) % 100}%`, "--dur": `${(7 + (i % 5) * 1.6) * CALM}s`, "--delay": `${(-(i * 1.3) % 9) * CALM}s` })}
         >
           <span
             className="fx-tumble block"

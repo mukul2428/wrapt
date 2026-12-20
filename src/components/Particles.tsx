@@ -43,23 +43,24 @@ export function Particles({ kind, colors, density = 1 }: { kind: ParticleKind; c
     resize();
     window.addEventListener("resize", resize);
 
-    const base = { snow: 90, embers: 60, fireworks: 0, powder: 14, stars: 110, confetti: 55, planes: 9, sparkle: 50 }[kind];
+    // Kept sparse and slow on purpose: this sits behind text and must never hurt readability.
+    const base = { snow: 45, embers: 30, fireworks: 0, powder: 7, stars: 70, confetti: 22, planes: 5, sparkle: 26 }[kind];
     const count = Math.round(base * density * Math.min(1, (w * h) / (1400 * 800) + 0.35));
 
     const spawn = (initial: boolean): P => {
       switch (kind) {
         case "snow":
-          return { x: rand(0, w), y: initial ? rand(0, h) : -10, vx: rand(-0.3, 0.3), vy: rand(0.4, 1.4), r: rand(1, 3.4), life: 0, max: 1e9, hue: "#ffffff", rot: rand(0, 6), vr: rand(0.005, 0.02) };
+          return { x: rand(0, w), y: initial ? rand(0, h) : -10, vx: rand(-0.18, 0.18), vy: rand(0.25, 0.75), r: rand(1, 3), life: 0, max: 1e9, hue: "#ffffff", rot: rand(0, 6), vr: rand(0.005, 0.02) };
         case "embers":
-          return { x: rand(0, w), y: initial ? rand(0, h) : h + 10, vx: rand(-0.2, 0.2), vy: -rand(0.3, 1.1), r: rand(1, 2.8), life: 0, max: rand(300, 700), hue: color(), rot: rand(0, 6), vr: rand(0.01, 0.04) };
+          return { x: rand(0, w), y: initial ? rand(0, h) : h + 10, vx: rand(-0.12, 0.12), vy: -rand(0.18, 0.6), r: rand(1, 2.6), life: 0, max: rand(300, 700), hue: color(), rot: rand(0, 6), vr: rand(0.01, 0.04) };
         case "stars":
           return { x: rand(0, w), y: rand(0, h), vx: 0, vy: 0, r: rand(0.5, 1.8), life: rand(0, 400), max: 1e9, hue: Math.random() < 0.15 ? color() : "#ffffff", rot: rand(0, 6), vr: rand(0.01, 0.05) };
         case "confetti":
-          return { x: rand(0, w), y: initial ? rand(0, h) : -20, vx: rand(-0.4, 0.4), vy: rand(0.6, 1.6), r: rand(4, 8), life: 0, max: 1e9, hue: color(), rot: rand(0, 6), vr: rand(-0.08, 0.08) };
+          return { x: rand(0, w), y: initial ? rand(0, h) : -20, vx: rand(-0.25, 0.25), vy: rand(0.35, 0.85), r: rand(4, 7), life: 0, max: 1e9, hue: color(), rot: rand(0, 6), vr: rand(-0.04, 0.04) };
         case "powder":
-          return { x: rand(0, w), y: rand(0, h), vx: rand(-0.15, 0.15), vy: rand(-0.15, 0.15), r: rand(80, 220), life: 0, max: rand(600, 1200), hue: color(), rot: 0, vr: 0 };
+          return { x: rand(0, w), y: rand(0, h), vx: rand(-0.08, 0.08), vy: rand(-0.08, 0.08), r: rand(80, 200), life: 0, max: rand(1000, 1800), hue: color(), rot: 0, vr: 0 };
         case "planes":
-          return { x: initial ? rand(0, w) : -40, y: rand(h * 0.1, h * 0.9), vx: rand(0.5, 1.2), vy: rand(-0.25, 0.1), r: rand(10, 18), life: 0, max: 1e9, hue: color(), rot: 0, vr: rand(0.01, 0.03) };
+          return { x: initial ? rand(0, w) : -40, y: rand(h * 0.1, h * 0.9), vx: rand(0.3, 0.7), vy: rand(-0.15, 0.06), r: rand(10, 18), life: 0, max: 1e9, hue: color(), rot: 0, vr: rand(0.01, 0.03) };
         case "sparkle":
         default:
           return { x: rand(0, w), y: rand(0, h), vx: rand(-0.1, 0.1), vy: rand(-0.3, -0.05), r: rand(1, 2.6), life: rand(0, 300), max: rand(300, 600), hue: color(), rot: rand(0, 6), vr: rand(0.02, 0.06) };
@@ -73,7 +74,7 @@ export function Particles({ kind, colors, density = 1 }: { kind: ParticleKind; c
       const cx = rand(w * 0.15, w * 0.85),
         cy = rand(h * 0.1, h * 0.5),
         c = color(),
-        n = 46;
+        n = 30;
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2,
           s = rand(1.2, 3.2);
@@ -94,7 +95,7 @@ export function Particles({ kind, colors, density = 1 }: { kind: ParticleKind; c
     const frame = () => {
       t++;
       ctx.clearRect(0, 0, w, h);
-      if (kind === "fireworks" && t % 55 === 0 && ps.length < 600) burst();
+      if (kind === "fireworks" && t % 200 === 0 && ps.length < 300) burst();
 
       for (let i = ps.length - 1; i >= 0; i--) {
         const p = ps[i];
@@ -141,7 +142,7 @@ export function Particles({ kind, colors, density = 1 }: { kind: ParticleKind; c
           case "confetti":
             p.x += p.vx + Math.sin(p.rot * 2) * 0.6;
             p.y += p.vy;
-            ctx.globalAlpha = 0.9;
+            ctx.globalAlpha = 0.7;
             ctx.save();
             ctx.translate(p.x, p.y);
             ctx.rotate(p.rot);
@@ -158,7 +159,7 @@ export function Particles({ kind, colors, density = 1 }: { kind: ParticleKind; c
             const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
             g.addColorStop(0, p.hue);
             g.addColorStop(1, "transparent");
-            ctx.globalAlpha = 0.22 * k;
+            ctx.globalAlpha = 0.16 * k;
             ctx.fillStyle = g;
             ctx.beginPath();
             ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
